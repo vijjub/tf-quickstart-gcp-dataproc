@@ -1,0 +1,54 @@
+steps:
+  - name: 'bash'
+    script: |
+      set -e
+      echo "Building branch: $BRANCH_NAME"
+
+  - id: 'terraform init'
+    name: 'hashicorp/terraform:latest'
+    script: |
+      set -e
+      echo "Terraform version:"
+      terraform version
+      echo "Initializing Terraform"
+      # Assuming your terraform files are inside tf-quickstart-gcp
+      terraform init -backend-config="bucket=${_TF_STATE_BUCKET}"
+
+  - id: 'terraform plan'
+    name: 'hashicorp/terraform:latest'
+    script: |
+      set -e
+      echo "Running terraform plan"
+      terraform plan -out=tfplan ${_TF_VAR_ARGS}
+
+  - id: 'terraform apply (conditional)'
+    name: 'hashicorp/terraform:latest'
+    script: |
+      set -e
+      echo "Branch name: '${BRANCH_NAME}'"
+      echo "Applying terraform plan"
+      terraform apply --auto-approve tfplan
+
+  - id: 'terraform destroy (conditional)'
+    name: 'hashicorp/terraform:latest'
+    script: |
+      set -e
+      echo "_TF_DESTROY=${_TF_DESTROY}"
+      if [ "${_TF_DESTROY}" != "true" ]; then
+        echo "_TF_DESTROY is not 'true' (is '${_TF_DESTROY}'). Skipping terraform destroy."
+        exit 0
+      fi
+      echo "Running terraform destroy"
+      terraform destroy -input=false -auto-approve ${_TF_VAR_ARGS}
+
+substitutions:
+  _TF_STATE_BUCKET: "viju_first_bucket"
+  _PROJECT_ID: "praxis-granite-122523"
+  _TF_VAR_ARGS: "-var=project_id=${_PROJECT_ID}"
+  _TF_DESTROY: 'true'
+
+timeout: "1200s"
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+
